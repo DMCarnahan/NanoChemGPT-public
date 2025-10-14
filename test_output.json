@@ -1,0 +1,261 @@
+{
+  "hardware": [],
+  "vessel_registry": {
+    "V1": "Beaker",
+    "V2": "flask"
+  },
+  "vessel_contents": {},
+  "vessel_contents_detailed": {
+    "V1": [
+      {
+        "reagent": "copper(II) acetate into a 100 mL round-bottom flask",
+        "amount": 58.0,
+        "unit": "mg",
+        "timestamp": 1760461308.7915375
+      }
+    ]
+  },
+  "devices": {
+    "stir_plate_id": "SP1",
+    "hotplate_id": "HP1",
+    "centrifuge_id": "CF1",
+    "oven_id": "OV1",
+    "vacuum_pump_id": "VP1",
+    "sonicator_id": "US1",
+    "ph_meter_id": "PH1",
+    "autotitrator_id": "AT1"
+  },
+  "defaults": {
+    "stir_rpm": 700,
+    "centrifuge_rpm": 4000,
+    "centrifuge_minutes": 10,
+    "transfer_rate_slow": "slow",
+    "room_temp_C": 25.0
+  },
+  "steps": [
+    {
+      "action": "weigh",
+      "vessel": "V1",
+      "reagent": "copper(II) acetate into a 100 mL round-bottom flask",
+      "amount": 58.0,
+      "unit": "mg",
+      "ops": [
+        {
+          "op": "weigh",
+          "reagent": "copper(II) acetate into a 100 mL round-bottom flask",
+          "amount": 58.0,
+          "unit": "mg"
+        }
+      ],
+      "raw": "Weigh 58 mg of copper(II) acetate into a 100 mL round-bottom flask.",
+      "reagents": [
+        "copper(II) acetate into a 100 mL round-bottom flask"
+      ],
+      "reagents_structured": [
+        {
+          "name": "copper(II) acetate into a 100 mL round-bottom flask",
+          "amount": null,
+          "amount_unit": null,
+          "amount_range": null,
+          "alt_amount": null,
+          "alt_unit": null,
+          "concentration": null,
+          "conc_unit": null,
+          "solvent": null,
+          "approx": false,
+          "original": "copper(II) acetate into a 100 mL round-bottom flask"
+        }
+      ]
+    },
+    {
+      "action": "add",
+      "source_vessel": "V1",
+      "target_vessel": "V2",
+      "reagents": [
+        "10 mL of deionized water"
+      ],
+      "with_stirring": true,
+      "rate": "normal",
+      "temperature_C": null,
+      "minutes": null,
+      "ops": [
+        {
+          "op": "move_to_stir_plate",
+          "vessel": "V2",
+          "stir_plate_id": "SP1"
+        },
+        {
+          "op": "set_stir_rate",
+          "vessel": "V2",
+          "rpm": 700
+        },
+        {
+          "op": "transfer",
+          "from": "V1",
+          "to": "V2",
+          "rate": "normal"
+        }
+      ],
+      "raw": "Add 10 mL of deionized water to the flask and stir the solution.",
+      "reagents_structured": [
+        {
+          "name": "deionized water",
+          "amount": 10.0,
+          "amount_unit": "mL",
+          "amount_range": null,
+          "alt_amount": null,
+          "alt_unit": null,
+          "concentration": null,
+          "conc_unit": null,
+          "solvent": null,
+          "approx": false,
+          "original": "10 mL of deionized water"
+        }
+      ]
+    },
+    {
+      "action": "stir",
+      "vessel": "V1",
+      "reagents": [],
+      "minutes": 60.0,
+      "temperature_C": 45.0,
+      "rpm": 700,
+      "ops": [
+        {
+          "op": "move_to_stir_plate",
+          "vessel": "V1",
+          "stir_plate_id": "SP1"
+        },
+        {
+          "op": "set_stir_rate",
+          "vessel": "V1",
+          "rpm": 700
+        },
+        {
+          "op": "set_hotplate_temperature",
+          "hotplate_id": "HP1",
+          "temperature_C": 45.0
+        },
+        {
+          "op": "wait",
+          "minutes": 60.0
+        }
+      ],
+      "raw": "Heat the solution to 45\u00b0C while stirring.",
+      "reagents_structured": []
+    },
+    {
+      "action": "process",
+      "vessel": "V1",
+      "reagents": [],
+      "ops": [],
+      "raw": "Using an autotitrator, slowly add 0",
+      "reagents_structured": []
+    },
+    {
+      "action": "process",
+      "vessel": "V1",
+      "reagents": [],
+      "ops": [],
+      "raw": "1 M NaOH solution at a rate of 5 mL/min",
+      "reagents_structured": []
+    },
+    {
+      "action": "monitor_ph",
+      "vessel": "V1",
+      "continuous": true,
+      "target_ph": null,
+      "interval_seconds": 30,
+      "ops": [
+        {
+          "op": "monitor_ph",
+          "ph_meter_id": "PH1",
+          "vessel": "V1",
+          "interval_seconds": 30
+        }
+      ],
+      "raw": "Monitor the pH of the solution throughout the titration process.",
+      "reagents": [],
+      "reagents_structured": []
+    },
+    {
+      "action": "titrate_to_ph",
+      "vessel": "V1",
+      "target_ph": 12.0,
+      "reagent": "NaOH",
+      "max_volume_ml": 50,
+      "rate_ml_per_min": 0.5,
+      "ops": [
+        {
+          "op": "titrate_to_ph",
+          "autotitrator_id": "AT1",
+          "ph_meter_id": "PH1",
+          "vessel": "V1",
+          "reagent": "NaOH",
+          "target_ph": 12.0,
+          "max_volume_ml": 50,
+          "rate_ml_per_min": 0.5
+        }
+      ],
+      "raw": "Stop the addition of NaOH once the pH reaches 12.",
+      "reagents": [
+        "NaOH"
+      ],
+      "reagents_structured": [
+        {
+          "name": "NaOH",
+          "amount": null,
+          "amount_unit": null,
+          "amount_range": null,
+          "alt_amount": null,
+          "alt_unit": null,
+          "concentration": null,
+          "conc_unit": null,
+          "solvent": null,
+          "approx": false,
+          "original": "NaOH"
+        }
+      ]
+    },
+    {
+      "action": "isolate",
+      "vessel": "V1",
+      "ops": [
+        {
+          "op": "filter",
+          "vessel": "V1"
+        },
+        {
+          "op": "collect",
+          "vessel": "V1"
+        }
+      ],
+      "raw": "After reaching the desired pH, filter the precipitated solution under vacuum to collect the solid magnetite nanoparticles.",
+      "reagents": [],
+      "reagents_structured": []
+    },
+    {
+      "action": "postprocess",
+      "vessel": "V1",
+      "reagents": [],
+      "ops": [
+        {
+          "op": "move_to_oven",
+          "tube": "V1_tube",
+          "oven_id": "OV1"
+        },
+        {
+          "op": "set_oven_temperature",
+          "oven_id": "OV1",
+          "temperature_C": 50.0
+        },
+        {
+          "op": "wait",
+          "minutes": 120.0
+        }
+      ],
+      "raw": "Dry the collected solid in an oven at 50\u00b0C for 24 hours to remove excess water.",
+      "reagents_structured": []
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-import re, json, pathlib, unicodedata
+import re, json, pathlib, unicodedata, time
 from typing import List, Dict, Optional, Any, Tuple
 
 DEFAULTS = {
@@ -18,6 +18,8 @@ DEVICE_IDS = {
     "oven_id": "OV1",
     "vacuum_pump_id": "VP1",
     "sonicator_id": "US1",
+    "ph_meter_id": "PH1",
+    "autotitrator_id": "AT1",
 }
 
 FENCE_START_RX = re.compile(r"^\s*```")                    # start of any fenced block
@@ -328,6 +330,7 @@ class VesselRegistry:
         self._label_to_vid: Dict[str,str] = {}
         self._vid_to_hid: Dict[str,str] = {}
         self._vessel_contents: Dict[str,str] = {}
+        self.contents: Dict[str, List[Dict]] = {}  # Track detailed contents
         self._counter = 0
         self.primary_vessel: Optional[str] = None
         self.hardware = hardware
@@ -335,6 +338,21 @@ class VesselRegistry:
     def _new_vid(self) -> str:
         self._counter += 1
         return f"V{self._counter}"
+
+    def add_content(self, vessel_id: str, reagent: str, amount: float, unit: str):
+        """Track contents added to vessels"""
+        if vessel_id not in self.contents:
+            self.contents[vessel_id] = []
+        self.contents[vessel_id].append({
+            "reagent": reagent,
+            "amount": amount, 
+            "unit": unit,
+            "timestamp": time.time()
+        })
+
+    def get_vessel_contents(self, vessel_id: str) -> List[Dict]:
+        """Get all contents of a vessel"""
+        return self.contents.get(vessel_id, [])
 
     def _pick_glass_for_volume(self, vol_ml: Optional[float], preferred: Optional[str]=None) -> Optional[Dict]:
         types = (preferred.lower(),) if preferred else ("beaker","flask")
@@ -645,6 +663,32 @@ def detect_filter_isolate(line: str) -> Optional[Dict]:
         return {"action": "isolate"}
     return None
 
+def detect_ph_monitoring(step: str) -> Optional[Dict]:
+    """Detect pH monitoring operations"""
+    s = strip_tags(_clean_unicode(step.strip()))
+    if re.search(r"\bmonitor.*ph\b|\bph.*monitor\b", s, re.I):
+        return {
+            "action": "monitor_ph",
+            "continuous": True,
+            "target_ph": None,
+            "interval_seconds": 30
+        }
+    return None
+
+def detect_titration_control(step: str) -> Optional[Dict]:
+    """Detect controlled titration operations"""
+    s = strip_tags(_clean_unicode(step.strip()))
+    ph_match = re.search(r"stop.*addition.*ph\s*reaches?\s*(\d+(?:\.\d+)?)", s, re.I)
+    if ph_match:
+        return {
+            "action": "titrate_to_ph",
+            "target_ph": float(ph_match.group(1)),
+            "reagent": "NaOH",
+            "max_volume_ml": 50,
+            "rate_ml_per_min": 0.5
+        }
+    return None
+
 # -------- Ops builders --------
 def ops_for_dispense(vessel: str, hardware_id: Optional[str], solute: str, solvent: str, volume_val: float, volume_unit: str) -> List[Dict]:
     return [
@@ -710,7 +754,8 @@ def extract_steps(markdown_text: str) -> List[str]:
     lines = markdown_text.splitlines()
     in_proc = False; steps = []; buf = []
     for line in lines:
-        if re.match(r"^\s*\d+\.\s*\*\*Procedure\*\*:", line):
+        # More flexible pattern to match procedure sections
+        if re.search(r"\*\*Procedure:?\*\*", line, re.I):
             in_proc = True
             continue
         if in_proc:
@@ -730,6 +775,53 @@ def extract_steps(markdown_text: str) -> List[str]:
         steps.append(" ".join(buf).strip())
     return [strip_tags(s) for s in steps if s.strip()]
 
+# -------- Validation --------
+def validate_execution_plan(plan: Dict) -> List[str]:
+    """Validate execution plan for safety and completeness"""
+    errors = []
+    
+    # Check device parameter bounds
+    for step in plan.get("micro_plan", []):
+        if step.get("verb") == "set":
+            device = step.get("device")
+            param = step.get("param") 
+            value = step.get("value")
+            
+            if device == "HP1" and param == "temperature_C":
+                if value > 200:  # Safety limit
+                    errors.append(f"Temperature {value}°C exceeds safety limit of 200°C")
+                if value < -20:
+                    errors.append(f"Temperature {value}°C below safety limit of -20°C")
+            
+            if device == "SP1" and param == "rpm":
+                if value > 2000:  # Equipment limit
+                    errors.append(f"Stir speed {value} rpm exceeds equipment limit of 2000 rpm")
+                if value < 0:
+                    errors.append(f"Stir speed {value} rpm cannot be negative")
+            
+            if device == "OV1" and param == "temperature_C":
+                if value > 300:  # Oven safety limit
+                    errors.append(f"Oven temperature {value}°C exceeds safety limit of 300°C")
+    
+    # Check for missing critical operations
+    process_steps = [s for s in plan.get("steps", []) if s.get("action") == "process"]
+    for step in process_steps:
+        if not step.get("micro_ops") and not step.get("ops"):
+            errors.append(f"Process step has no executable operations: {step.get('raw', '')[:50]}...")
+    
+    # Check for required devices
+    required_devices = set()
+    for step in plan.get("micro_plan", []):
+        if step.get("device"):
+            required_devices.add(step.get("device"))
+    
+    available_devices = set(plan.get("devices", {}).values())
+    missing_devices = required_devices - available_devices
+    for device in missing_devices:
+        errors.append(f"Required device {device} not available in device registry")
+    
+    return errors
+
 # -------- Main converter --------
 def convert_text_to_robot_ops(text: str) -> Dict:
     hardware = parse_hardware(text)
@@ -743,6 +835,8 @@ def convert_text_to_robot_ops(text: str) -> Dict:
         weigh = detect_weigh(step)
         if weigh:
             target_vessel = vessels.primary_vessel or vessels.ensure_glassware("Beaker")
+            # Track content addition
+            vessels.add_content(target_vessel, weigh["reagent"], weigh["amount"], weigh["unit"])
             record = {
                 "action": "weigh",
                 "vessel": target_vessel,
@@ -778,6 +872,10 @@ def convert_text_to_robot_ops(text: str) -> Dict:
         dissolve = detect_dissolve(step)
         if dissolve:
             target_vessel = vessels.primary_vessel or vessels.ensure_glassware("Beaker")
+            # Track content additions
+            vessels.add_content(target_vessel, dissolve["solute"], dissolve["amount"], dissolve["unit"])
+            for comp in (dissolve.get("solvents") or [{"name": dissolve["solvent"], "volume": dissolve["volume"], "volume_units": dissolve["volume_units"]}]):
+                vessels.add_content(target_vessel, comp["name"], comp.get("volume", 0), comp.get("volume_units", "mL"))
             record = {
                 "action": "dissolve",
                 "vessel": target_vessel,
@@ -1016,6 +1114,53 @@ def convert_text_to_robot_ops(text: str) -> Dict:
             records.append(record)
             continue
 
+        # pH Monitoring
+        ph_mon = detect_ph_monitoring(step)
+        if ph_mon:
+            target_vessel = vessels.primary_vessel or vessels.ensure_glassware("Beaker")
+            record = {
+                "action": "monitor_ph",
+                "vessel": target_vessel,
+                "continuous": ph_mon["continuous"],
+                "target_ph": ph_mon["target_ph"],
+                "interval_seconds": ph_mon["interval_seconds"],
+                "ops": [
+                    {"op": "monitor_ph", "ph_meter_id": DEVICE_IDS["ph_meter_id"], 
+                     "vessel": target_vessel, "interval_seconds": ph_mon["interval_seconds"]}
+                ],
+                "raw": step,
+                "reagents": []
+            }
+            _normalize_reagents_inplace(record)
+            _add_structured_reagents_inplace(record)
+            records.append(record)
+            continue
+
+        # Titration Control
+        titration = detect_titration_control(step)
+        if titration:
+            target_vessel = vessels.primary_vessel or vessels.ensure_glassware("Beaker")
+            record = {
+                "action": "titrate_to_ph",
+                "vessel": target_vessel,
+                "target_ph": titration["target_ph"],
+                "reagent": titration["reagent"],
+                "max_volume_ml": titration["max_volume_ml"],
+                "rate_ml_per_min": titration["rate_ml_per_min"],
+                "ops": [
+                    {"op": "titrate_to_ph", "autotitrator_id": DEVICE_IDS["autotitrator_id"],
+                     "ph_meter_id": DEVICE_IDS["ph_meter_id"], "vessel": target_vessel,
+                     "reagent": titration["reagent"], "target_ph": titration["target_ph"],
+                     "max_volume_ml": titration["max_volume_ml"], "rate_ml_per_min": titration["rate_ml_per_min"]}
+                ],
+                "raw": step,
+                "reagents": [titration["reagent"]]
+            }
+            _normalize_reagents_inplace(record)
+            _add_structured_reagents_inplace(record)
+            records.append(record)
+            continue
+
         # Transfer
         tra = detect_transfer(step)
         if tra:
@@ -1170,6 +1315,7 @@ def convert_text_to_robot_ops(text: str) -> Dict:
         "hardware": hardware,
         "vessel_registry": vessels.as_dict(),
         "vessel_contents": vessels.contents_dict(),
+        "vessel_contents_detailed": vessels.contents,  # Add detailed tracking
         "devices": DEVICE_IDS,
         "defaults": DEFAULTS,
         "steps": records,
